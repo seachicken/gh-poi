@@ -228,7 +228,7 @@ func loadBranches(ctx context.Context, remote shared.Remote, defaultBranchName s
 		return nil, err
 	}
 
-	branches = applyPullRequest(ctx, branches, prs, connection)
+	branches = applyPullRequest(ctx, branches, prs, connection, nil)
 
 	var unmatched []shared.Branch
 	for _, branch := range branches {
@@ -246,7 +246,7 @@ func loadBranches(ctx context.Context, remote shared.Remote, defaultBranchName s
 	if err != nil {
 		return nil, err
 	}
-	branches = applyPullRequest(ctx, branches, headPRs, connection)
+	branches = applyPullRequest(ctx, branches, headPRs, connection, localTipWasPreviousHead)
 
 	return branches, nil
 }
@@ -522,7 +522,14 @@ func extractBranchNames(refNames []string) []string {
 	return result
 }
 
-func applyPullRequest(ctx context.Context, branches []shared.Branch, prs []shared.PullRequest, connection shared.Connection) []shared.Branch {
+// A branch name can be reused or shared across forks, so a PR found by the
+// head:<branch> search is linked only when the local tip is one of the PR's
+// force-pushed beforeCommit oids.
+func localTipWasPreviousHead(branch shared.Branch, pr shared.PullRequest) bool {
+	return len(branch.Commits) > 0 && slices.Contains(pr.PreviousHeadOids, branch.Commits[0])
+}
+
+func applyPullRequest(ctx context.Context, branches []shared.Branch, prs []shared.PullRequest, connection shared.Connection, accept func(shared.Branch, shared.PullRequest) bool) []shared.Branch {
 	prNumbers := map[string]int{}
 	for _, branch := range branches {
 		if branch.IsDetached() {
@@ -540,9 +547,18 @@ func applyPullRequest(ctx context.Context, branches []shared.Branch, prs []share
 			results = append(results, branch)
 			continue
 		}
-		prs := findMatchedPullRequest(branch.Name, prs, prNumbers)
-		sort.Slice(prs, func(i, j int) bool { return prs[i].Number < prs[j].Number })
-		branch.PullRequests = prs
+		candidates := prs
+		if accept != nil {
+			candidates = []shared.PullRequest{}
+			for _, pr := range prs {
+				if accept(branch, pr) {
+					candidates = append(candidates, pr)
+				}
+			}
+		}
+		matched := findMatchedPullRequest(branch.Name, candidates, prNumbers)
+		sort.Slice(matched, func(i, j int) bool { return matched[i].Number < matched[j].Number })
+		branch.PullRequests = matched
 		results = append(results, branch)
 	}
 	return results
@@ -656,7 +672,7 @@ func isFullyMerged(branch shared.Branch, pr shared.PullRequest, state shared.Pul
 	}
 
 	localHeadOid := branch.Commits[0]
-	if slices.Contains(pr.Commits, localHeadOid) || slices.Contains(pr.PreviousHeadOids, localHeadOid) {
+	if slices.Contains(pr.Commits, localHeadOid) {
 		return true
 	}
 

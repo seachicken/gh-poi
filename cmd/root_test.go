@@ -1178,7 +1178,9 @@ func Test_BranchIsNotDeletableWhenFirstCommitOfTopicBranchIsAssociatedWithDefaul
 	assert.Equal(t, shared.NotDeletable, actual[1].State)
 }
 
-// Local tip is the head from before the merged PR was force-pushed.
+// A PR found by the head:<branch> search is linked only when the local tip is
+// one of its force-pushed beforeCommit oids, and deletion still requires the
+// local tip to be in the PR's commits.
 func Test_GetBranchesWhenMergedPRHeadWasForcePushed(t *testing.T) {
 	scan := shared.Quick
 	merged := []shared.PullRequest{{
@@ -1221,7 +1223,7 @@ func Test_GetBranchesWhenMergedPRHeadWasForcePushed(t *testing.T) {
 			}, nil, nil)
 	}
 
-	t.Run("deletable when the local tip is a previous head", func(t *testing.T) {
+	t.Run("linked but not deletable when the local tip is a previous head", func(t *testing.T) {
 		ctrl := gomock.NewController(t)
 		defer ctrl.Finish()
 		s := conn.Setup(ctrl)
@@ -1233,12 +1235,12 @@ func Test_GetBranchesWhenMergedPRHeadWasForcePushed(t *testing.T) {
 		assert.Equal(t, 2, len(actual))
 		assert.Equal(t, "issue1", actual[0].Name)
 		assert.Equal(t, merged, actual[0].PullRequests)
-		assert.Equal(t, shared.Deletable, actual[0].State)
+		assert.Equal(t, shared.NotDeletable, actual[0].State)
 		assert.Equal(t, "main", actual[1].Name)
 		assert.Equal(t, shared.NotDeletable, actual[1].State)
 	})
 
-	t.Run("not deletable when the local tip was never a head", func(t *testing.T) {
+	t.Run("not linked to a same-named PR when the local tip was never its head", func(t *testing.T) {
 		ctrl := gomock.NewController(t)
 		defer ctrl.Finish()
 		s := conn.Setup(ctrl)
@@ -1249,7 +1251,7 @@ func Test_GetBranchesWhenMergedPRHeadWasForcePushed(t *testing.T) {
 
 		assert.Equal(t, 2, len(actual))
 		assert.Equal(t, "issue1", actual[0].Name)
-		assert.Equal(t, merged, actual[0].PullRequests)
+		assert.Empty(t, actual[0].PullRequests)
 		assert.Equal(t, shared.NotDeletable, actual[0].State)
 		assert.Equal(t, "main", actual[1].Name)
 		assert.Equal(t, shared.NotDeletable, actual[1].State)

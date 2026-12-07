@@ -230,6 +230,12 @@ func loadBranches(ctx context.Context, remote shared.Remote, defaultBranchName s
 
 	branches = applyPullRequest(ctx, branches, prs, connection, nil)
 
+	// The branch-name lookup costs an extra API round trip, so run it only in
+	// deep scan mode to keep the default quick scan fast.
+	if scan != shared.Deep {
+		return branches, nil
+	}
+
 	var unmatched []shared.Branch
 	for _, branch := range branches {
 		if len(branch.Commits) == 0 || len(branch.PullRequests) > 0 {

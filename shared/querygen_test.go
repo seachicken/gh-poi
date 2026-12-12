@@ -77,8 +77,7 @@ func Test_GetQueryHashesWithCommitOid(t *testing.T) {
 	)
 }
 
-func Test_GetQueryHeads(t *testing.T) {
-	// Emitted names only. The third one is the fragment that passes 256 characters.
+func Test_GetQueryHeadsBatchesBySearchLimit(t *testing.T) {
 	second := strings.Repeat("b", 110)
 	third := strings.Repeat("c", 110)
 
@@ -88,11 +87,20 @@ func Test_GetQueryHeads(t *testing.T) {
 			`head:"` + third + `"`,
 		},
 		GetQueryHeads([]Branch{
-			{Name: "main", Commits: []string{}},
 			{Name: "feature/stack-1", Commits: []string{"aaaaaaaa"}},
-			{Name: strings.Repeat("x", 239) + `"`, Commits: []string{"bbbbbbbb"}},
 			{Name: second, Commits: []string{"cccccccc"}},
 			{Name: third, Commits: []string{"dddddddd"}},
+		}),
+	)
+}
+
+func Test_GetQueryHeadsSkipsBranchesWithoutSearchTerms(t *testing.T) {
+	assert.Equal(t,
+		[]string{`head:"feature/stack-1"`},
+		GetQueryHeads([]Branch{
+			{Name: "feature/no-scanned-commits"},
+			{Name: `feature/with"quote`, Commits: []string{"bbbbbbbb"}},
+			{Name: "feature/stack-1", Commits: []string{"aaaaaaaa"}},
 		}),
 	)
 }

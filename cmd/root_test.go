@@ -1179,9 +1179,9 @@ func Test_BranchIsNotDeletableWhenFirstCommitOfTopicBranchIsAssociatedWithDefaul
 }
 
 // In deep scan mode, a PR found by the head:<branch> search is linked only when
-// the local tip is one of its force-pushed beforeCommit oids, and deletion still
-// requires the local tip to be in the PR's commits. Quick scan skips the
-// head:<branch> search.
+// the scanned local head matches one of its force-pushed beforeCommit OIDs.
+// Deletion still requires that commit to be in the PR's commits. Quick scan
+// skips the head:<branch> search.
 func Test_GetBranchesWhenMergedPRHeadWasForcePushed(t *testing.T) {
 	scan := shared.Deep
 	merged := []shared.PullRequest{{
@@ -1231,7 +1231,7 @@ func Test_GetBranchesWhenMergedPRHeadWasForcePushed(t *testing.T) {
 			}, nil, nil)
 	}
 
-	t.Run("linked but not deletable when the local tip is a previous head", func(t *testing.T) {
+	t.Run("linked but not deletable when the local head matches a previous PR head", func(t *testing.T) {
 		ctrl := gomock.NewController(t)
 		defer ctrl.Finish()
 		s := conn.Setup(ctrl)
@@ -1248,7 +1248,7 @@ func Test_GetBranchesWhenMergedPRHeadWasForcePushed(t *testing.T) {
 		assert.Equal(t, shared.NotDeletable, actual[1].State)
 	})
 
-	t.Run("not linked to a same-named PR when the local tip was never its head", func(t *testing.T) {
+	t.Run("not linked to a same-named PR when the local head was never its head", func(t *testing.T) {
 		ctrl := gomock.NewController(t)
 		defer ctrl.Finish()
 		s := conn.Setup(ctrl)

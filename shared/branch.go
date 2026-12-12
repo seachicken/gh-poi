@@ -2,6 +2,7 @@ package shared
 
 import (
 	"regexp"
+	"slices"
 )
 
 type (
@@ -39,6 +40,10 @@ var detachedBranchNameRegex = regexp.MustCompile(`^\(.+\)`)
 
 func (b Branch) IsDetached() bool {
 	return detachedBranchNameRegex.MatchString(b.Name)
+}
+
+func (b Branch) MatchesPreviousPRHead(pr PullRequest) bool {
+	return len(b.Commits) > 0 && slices.Contains(pr.PreviousHeadOids, b.Commits[0])
 }
 
 func (uc *UncommittedChange) IsUntracked() bool {

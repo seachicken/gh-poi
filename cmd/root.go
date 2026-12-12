@@ -252,7 +252,7 @@ func loadBranches(ctx context.Context, remote shared.Remote, defaultBranchName s
 	if err != nil {
 		return nil, err
 	}
-	branches = applyPullRequest(ctx, branches, headPRs, connection, localTipWasPreviousHead)
+	branches = applyPullRequest(ctx, branches, headPRs, connection, shared.Branch.MatchesPreviousPRHead)
 
 	return branches, nil
 }
@@ -526,13 +526,6 @@ func extractBranchNames(refNames []string) []string {
 		result = append(result, r.ReplaceAllString(name, ""))
 	}
 	return result
-}
-
-// A branch name can be reused or shared across forks, so a PR found by the
-// head:<branch> search is linked only when the local tip is one of the PR's
-// force-pushed beforeCommit oids.
-func localTipWasPreviousHead(branch shared.Branch, pr shared.PullRequest) bool {
-	return len(branch.Commits) > 0 && slices.Contains(pr.PreviousHeadOids, branch.Commits[0])
 }
 
 func applyPullRequest(ctx context.Context, branches []shared.Branch, prs []shared.PullRequest, connection shared.Connection, accept func(shared.Branch, shared.PullRequest) bool) []shared.Branch {

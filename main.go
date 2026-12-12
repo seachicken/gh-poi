@@ -311,6 +311,8 @@ func printBranches(branches []shared.Branch) {
 				reason = "untracked files"
 			} else if !branch.IsDefault && len(branch.PullRequests) > 0 && branch.HasTrackedChanges {
 				reason = "uncommitted changes"
+			} else if slices.ContainsFunc(branch.PullRequests, branch.MatchesPreviousPRHead) {
+				reason = "PR head force-pushed"
 			}
 		}
 		if reason == "" {

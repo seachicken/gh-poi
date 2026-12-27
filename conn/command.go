@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -224,6 +225,12 @@ func (conn *Connection) GetUncommittedChanges(ctx context.Context, opts ...strin
 	args := append(opts,
 		"status", "--porcelain",
 	)
+	// Only other worktrees can be removed, so skip the slower search for ignored files in the current one.
+	if slices.Contains(opts, "-C") {
+		// List the paths that match an ignore pattern, not the directories that only contain ignored files.
+		// This mode fails when status.showUntrackedFiles is "no", so set the untracked files mode too.
+		args = append(args, "--ignored=matching", "--untracked-files=normal")
+	}
 	return conn.run(ctx, "git", args, None)
 }
 

@@ -313,6 +313,8 @@ func printBranches(branches []shared.Branch) {
 				reason = "uncommitted changes"
 			} else if slices.ContainsFunc(branch.PullRequests, branch.MatchesPreviousPRHead) {
 				reason = "PR head force-pushed"
+			} else if len(branch.PullRequests) > 0 && branch.HasIgnoredFiles {
+				reason = "ignored files"
 			}
 		}
 		if reason == "" {

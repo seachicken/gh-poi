@@ -5,6 +5,7 @@ package conn
 import (
 	"context"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"testing"
 
@@ -119,6 +120,39 @@ func TestContract_RepoWorkspace(t *testing.T) {
 			actual,
 		)
 	})
+}
+
+func TestContract_IgnoredFilesInOtherWorktree(t *testing.T) {
+	for _, key := range []string{"GIT_DIR", "GIT_WORK_TREE"} {
+		// Setenv restores the variable after the test.
+		t.Setenv(key, "")
+		os.Unsetenv(key)
+	}
+	dir := t.TempDir()
+	git := func(args ...string) {
+		t.Helper()
+		output, err := exec.Command("git", append([]string{"-C", dir}, args...)...).CombinedOutput()
+		assert.NoError(t, err, string(output))
+	}
+	write := func(name string, content string) {
+		t.Helper()
+		file := filepath.Join(dir, name)
+		assert.NoError(t, os.MkdirAll(filepath.Dir(file), 0755))
+		assert.NoError(t, os.WriteFile(file, []byte(content), 0644))
+	}
+	git("init")
+	git("config", "status.showUntrackedFiles", "no")
+	write(".gitignore", ".env\nnode_modules/\n")
+	git("add", ".gitignore")
+	write("app/.env", "")
+	write("app/node_modules/a.js", "")
+	write("new.txt", "")
+	conn := &Connection{}
+
+	actual, err := conn.GetUncommittedChanges(context.Background(), "-C", dir)
+
+	assert.NoError(t, err)
+	assert.Equal(t, "A  .gitignore\n?? new.txt\n!! app/.env\n!! app/node_modules/\n", actual)
 }
 
 func setGitDir(repoName string, t *testing.T) {

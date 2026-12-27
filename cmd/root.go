@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path"
 	"regexp"
 	"slices"
 	"sort"
@@ -23,6 +24,14 @@ const (
 )
 
 var ErrNotFound = errors.New("not found")
+
+// Names of ignored files and directories that can be recreated, such as dependencies, build output, and caches.
+var disposableFiles = []string{
+	"node_modules", ".venv", "venv", ".bundle",
+	"target", "dist", "build", "out", ".next", ".gradle",
+	"coverage", "__pycache__", "*.pyc", ".pytest_cache", ".mypy_cache", ".ruff_cache", ".tox", ".cache", ".eslintcache",
+	".DS_Store", "Thumbs.db",
+}
 
 // Returns a list of remotes prioritized for PR discovery.
 // Both modes prioritize "origin," and when searching for pull requests,
@@ -444,14 +453,43 @@ func applyTrackedChanges(ctx context.Context, branches []shared.Branch, connecti
 		for _, change := range changes {
 			if change.IsUntracked() {
 				branch.HasUntrackedFiles = true
-			} else {
+			} else if !change.IsIgnored() {
 				branch.HasTrackedChanges = true
 			}
+		}
+		if branch.Worktree != nil && !branch.Worktree.IsMain {
+			branch.HasIgnoredFiles = hasIgnoredFilesToKeep(ctx, changes, connection)
 		}
 		results = append(results, branch)
 	}
 
 	return results, nil
+}
+
+func hasIgnoredFilesToKeep(ctx context.Context, changes []shared.UncommittedChange, connection shared.Connection) bool {
+	paths := []string{}
+	for _, change := range changes {
+		if change.IsIgnored() && !isDisposable(change.Path, disposableFiles) {
+			paths = append(paths, change.Path)
+		}
+	}
+	if len(paths) == 0 {
+		return false
+	}
+
+	config, _ := connection.GetConfig(ctx, "gh-poi.disposable")
+	patterns := strings.Fields(config)
+	return slices.ContainsFunc(paths, func(p string) bool { return !isDisposable(p, patterns) })
+}
+
+// Only the last name in the path counts, so that a .env in a tracked build directory is kept.
+func isDisposable(changePath string, patterns []string) bool {
+	// Git adds a trailing slash to directories and quotes paths with special characters.
+	name := path.Base(strings.Trim(changePath, `"/`))
+	return slices.ContainsFunc(patterns, func(pattern string) bool {
+		matched, _ := path.Match(pattern, name)
+		return matched
+	})
 }
 
 func applyWorktrees(ctx context.Context, branches []shared.Branch, connection shared.Connection) ([]shared.Branch, error) {
@@ -630,7 +668,7 @@ func getDeleteStatus(branch shared.Branch, state shared.PullRequestState) shared
 	}
 
 	if branch.Worktree != nil {
-		if branch.Worktree.IsLocked || (branch.Worktree.IsMain && !branch.Head) || (!branch.Worktree.IsMain && branch.Head) || (!branch.Worktree.IsMain && branch.HasUntrackedFiles) {
+		if branch.Worktree.IsLocked || (branch.Worktree.IsMain && !branch.Head) || (!branch.Worktree.IsMain && branch.Head) || (!branch.Worktree.IsMain && (branch.HasUntrackedFiles || branch.HasIgnoredFiles)) {
 			return shared.NotDeletable
 		}
 	}

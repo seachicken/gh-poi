@@ -670,12 +670,8 @@ func isFullyMerged(branch shared.Branch, pr shared.PullRequest, state shared.Pul
 		return false
 	}
 
-	localHeadOid := branch.Commits[0]
-	if slices.Contains(pr.Commits, localHeadOid) {
-		return true
-	}
-
-	return false
+	// Commits excludes merge commits, so check the actual head to keep branches with an unpushed merge commit.
+	return slices.Contains(pr.Commits, branch.HeadOid)
 }
 
 func switchToDefaultBranchIfDeleted(ctx context.Context, remotes []shared.Remote, branches []shared.Branch, defaultBranchName string, connection shared.Connection, dryRun bool) ([]shared.Branch, error) {
@@ -752,6 +748,7 @@ func ToBranch(branchNames []string) []shared.Branch {
 		splitNames := strings.Split(branchName, ":")
 		branch.Head = splitNames[0] == "*"
 		branch.Name = splitNames[1]
+		branch.HeadOid = splitNames[2]
 		results = append(results, branch)
 	}
 

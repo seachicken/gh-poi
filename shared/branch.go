@@ -37,7 +37,7 @@ const (
 	Deleted
 )
 
-var detachedBranchNameRegex = regexp.MustCompile(`^\(.+\)`)
+var detachedBranchNameRegex = regexp.MustCompile(`^(\(.+\)|（.+）)`)
 
 func (b Branch) IsDetached() bool {
 	return detachedBranchNameRegex.MatchString(b.Name)

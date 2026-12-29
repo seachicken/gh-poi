@@ -1278,10 +1278,10 @@ func Test_GetBranchesWhenMergedPRHeadWasForcePushed(t *testing.T) {
 		Author:           "owner",
 	}}
 
-	setup := func(s *conn.Stub, logFilename string, headSearch bool) *conn.Stub {
+	setup := func(s *conn.Stub, branchFilename, logFilename, prFilename string, headSearch bool) *conn.Stub {
 		s.GetPullRequests("notFound", nil, conn.NewConf(&conn.Times{N: 1}))
 		if headSearch {
-			s.GetPullRequests("issue1MergedForcePushed", nil, conn.NewConf(&conn.Times{N: 1}))
+			s.GetPullRequests(prFilename, nil, conn.NewConf(&conn.Times{N: 1}))
 		}
 		return s.
 			GetRemoteNames("origin", nil, nil).
@@ -1289,7 +1289,7 @@ func Test_GetBranchesWhenMergedPRHeadWasForcePushed(t *testing.T) {
 			GetRepoNames([]conn.RepoNamesStub{
 				{RepoName: "owner/repo", Filename: "origin"},
 			}, nil, nil).
-			GetBranchNames("@main_issue1", nil, nil).
+			GetBranchNames(branchFilename, nil, nil).
 			GetMergedBranchNames("@main", nil, nil).
 			GetLog([]conn.LogStub{
 				{BranchName: "main", Filename: "main"}, {BranchName: "issue1", Filename: logFilename},
@@ -1319,7 +1319,7 @@ func Test_GetBranchesWhenMergedPRHeadWasForcePushed(t *testing.T) {
 		ctrl := gomock.NewController(t)
 		defer ctrl.Finish()
 		s := conn.Setup(ctrl)
-		setup(s, "issue1", true)
+		setup(s, "@main_issue1", "issue1", "issue1MergedForcePushed", true)
 		remotes, _ := GetPreferredRemotes(context.Background(), s.Conn, scan)
 
 		actual, _ := GetBranches(context.Background(), remotes, s.Conn, shared.Merged, scan, false)
@@ -1336,7 +1336,7 @@ func Test_GetBranchesWhenMergedPRHeadWasForcePushed(t *testing.T) {
 		ctrl := gomock.NewController(t)
 		defer ctrl.Finish()
 		s := conn.Setup(ctrl)
-		setup(s, "issue1CommitAfterMerge", true)
+		setup(s, "@main_issue1CommitAfterMerge", "issue1CommitAfterMerge", "issue1MergedForcePushed", true)
 		remotes, _ := GetPreferredRemotes(context.Background(), s.Conn, scan)
 
 		actual, _ := GetBranches(context.Background(), remotes, s.Conn, shared.Merged, scan, false)
@@ -1349,13 +1349,47 @@ func Test_GetBranchesWhenMergedPRHeadWasForcePushed(t *testing.T) {
 		assert.Equal(t, shared.NotDeletable, actual[1].State)
 	})
 
+	t.Run("linked when the previous PR head was a merge commit", func(t *testing.T) {
+		ctrl := gomock.NewController(t)
+		defer ctrl.Finish()
+		s := conn.Setup(ctrl)
+		setup(s, "@main_issue1MergeCommit", "issue1", "issue1MergedForcePushedMergeCommit", true)
+		remotes, _ := GetPreferredRemotes(context.Background(), s.Conn, scan)
+
+		actual, err := GetBranches(context.Background(), remotes, s.Conn, shared.Merged, scan, false)
+
+		assert.NoError(t, err)
+		assert.Len(t, actual, 2)
+		assert.Equal(t, "issue1", actual[0].Name)
+		expected := merged[0]
+		expected.PreviousHeadOids = []string{"3f1c0de5b7a94e26d8f0c1b2a3948576e0d1c2b3"}
+		assert.Equal(t, []shared.PullRequest{expected}, actual[0].PullRequests)
+		assert.Equal(t, shared.NotDeletable, actual[0].State)
+	})
+
+	t.Run("not linked when a local merge changed a previous PR head", func(t *testing.T) {
+		ctrl := gomock.NewController(t)
+		defer ctrl.Finish()
+		s := conn.Setup(ctrl)
+		setup(s, "@main_issue1MergeCommit", "issue1", "issue1MergedForcePushed", true)
+		remotes, _ := GetPreferredRemotes(context.Background(), s.Conn, scan)
+
+		actual, err := GetBranches(context.Background(), remotes, s.Conn, shared.Merged, scan, false)
+
+		assert.NoError(t, err)
+		assert.Len(t, actual, 2)
+		assert.Equal(t, "issue1", actual[0].Name)
+		assert.Empty(t, actual[0].PullRequests)
+		assert.Equal(t, shared.NotDeletable, actual[0].State)
+	})
+
 	t.Run("quick scan does not search PRs by branch name", func(t *testing.T) {
 		ctrl := gomock.NewController(t)
 		defer ctrl.Finish()
 		s := conn.Setup(ctrl)
 		// Only the commit SHA search is stubbed (once); a head:<branch> search
 		// would be a second GetPullRequests call and fail the mock.
-		setup(s, "issue1", false)
+		setup(s, "@main_issue1", "issue1", "issue1MergedForcePushed", false)
 		remotes, _ := GetPreferredRemotes(context.Background(), s.Conn, shared.Quick)
 
 		actual, _ := GetBranches(context.Background(), remotes, s.Conn, shared.Merged, shared.Quick, false)

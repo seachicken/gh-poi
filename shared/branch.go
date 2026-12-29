@@ -44,7 +44,7 @@ func (b Branch) IsDetached() bool {
 }
 
 func (b Branch) MatchesPreviousPRHead(pr PullRequest) bool {
-	return len(b.Commits) > 0 && slices.Contains(pr.PreviousHeadOids, b.Commits[0])
+	return b.HeadOid != "" && slices.Contains(pr.PreviousHeadOids, b.HeadOid)
 }
 
 func (uc *UncommittedChange) IsUntracked() bool {

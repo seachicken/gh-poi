@@ -695,7 +695,7 @@ func Test_GetBranchesWhenMergedPRWithNotFullyMerged(t *testing.T) {
 				GetRepoNames([]conn.RepoNamesStub{
 					{RepoName: "owner/repo", Filename: "origin"},
 				}, nil, nil).
-				GetBranchNames("@main_issue1", nil, nil).
+				GetBranchNames("@main_issue1CommitAfterMerge", nil, nil).
 				GetMergedBranchNames("@main", nil, nil).
 				GetLog([]conn.LogStub{
 					{BranchName: "main", Filename: "main_issue1SquashAndMerged"}, {BranchName: "issue1", Filename: "issue1CommitAfterMerge"},
@@ -739,6 +739,90 @@ func Test_GetBranchesWhenMergedPRWithNotFullyMerged(t *testing.T) {
 			assert.Equal(t, shared.NotDeletable, actual[1].State)
 		})
 	})
+}
+
+/*
+// Before
+// main  : *---*-------*
+//          \   \   ../
+// topic :   *---* (merge commit, in the PR or only local)
+*/
+func Test_GetBranchesWhenMergedPRAndHeadIsMergeCommit(t *testing.T) {
+	setup := func(s *conn.Stub, prFilename string) *conn.Stub {
+		return s.
+			GetRemoteNames("origin", nil, nil).
+			GetSshConfig("github.com", nil, nil).
+			GetRepoNames([]conn.RepoNamesStub{
+				{RepoName: "owner/repo", Filename: "origin"},
+			}, nil, nil).
+			GetBranchNames("@main_issue1MergeCommit", nil, nil).
+			GetMergedBranchNames("@main", nil, nil).
+			GetLog([]conn.LogStub{
+				{BranchName: "main", Filename: "main"}, {BranchName: "issue1", Filename: "issue1"}, // return with '--no-merges'
+			}, nil, nil).
+			GetAssociatedRefNames([]conn.AssociatedBranchNamesStub{
+				{Oid: "a97e9630426df5d34ca9ee77ae1159bdfd5ff8f0", Filename: "issue1"},
+				{Oid: "6ebe3d30d23531af56bd23b5a098d3ccae2a534a", Filename: "main_issue1"},
+			}, nil, nil).
+			GetPullRequests(prFilename, nil, nil).
+			GetUncommittedChanges([]conn.UncommittedChangeStub{
+				{Path: "", Output: ""},
+			}, nil, nil).
+			GetWorktrees("none", nil, nil).
+			GetConfig([]conn.ConfigStub{
+				{Key: "remote.origin.gh-resolved", Filename: "empty"},
+				{Key: "branch.main.merge", Filename: "mergeMain"},
+				{Key: "branch.main.gh-poi-locked", Filename: "empty"},
+				{Key: "branch.main.gh-poi-protected", Filename: "empty"},
+				{Key: "branch.issue1.merge", Filename: "mergeIssue1"},
+				{Key: "branch.issue1.remote", Filename: "remote"},
+				{Key: "branch.issue1.gh-poi-locked", Filename: "empty"},
+				{Key: "branch.issue1.gh-poi-protected", Filename: "empty"},
+			}, nil, nil)
+	}
+
+	scans := []struct {
+		name string
+		mode shared.ScanMode
+	}{
+		{"with quick scan", shared.Quick},
+		{"with deep scan", shared.Deep},
+	}
+
+	for _, scan := range scans {
+		t.Run(scan.name, func(t *testing.T) {
+			t.Run("not deletable when merge commit is not in the PR", func(t *testing.T) {
+				ctrl := gomock.NewController(t)
+				defer ctrl.Finish()
+				s := setup(conn.Setup(ctrl), "issue1Merged")
+				remotes, _ := GetPreferredRemotes(context.Background(), s.Conn, scan.mode)
+
+				actual, _ := GetBranches(context.Background(), remotes, s.Conn, shared.Merged, scan.mode, false)
+
+				assert.Equal(t, 2, len(actual))
+				assert.Equal(t, "issue1", actual[0].Name)
+				assert.Equal(t, 1, len(actual[0].PullRequests))
+				assert.Equal(t, shared.NotDeletable, actual[0].State)
+				assert.Equal(t, "main", actual[1].Name)
+				assert.Equal(t, shared.NotDeletable, actual[1].State)
+			})
+
+			t.Run("deletable when merge commit is in the PR", func(t *testing.T) {
+				ctrl := gomock.NewController(t)
+				defer ctrl.Finish()
+				s := setup(conn.Setup(ctrl), "issue1MergedWithMergeCommit")
+				remotes, _ := GetPreferredRemotes(context.Background(), s.Conn, scan.mode)
+
+				actual, _ := GetBranches(context.Background(), remotes, s.Conn, shared.Merged, scan.mode, false)
+
+				assert.Equal(t, 2, len(actual))
+				assert.Equal(t, "issue1", actual[0].Name)
+				assert.Equal(t, shared.Deletable, actual[0].State)
+				assert.Equal(t, "main", actual[1].Name)
+				assert.Equal(t, shared.NotDeletable, actual[1].State)
+			})
+		})
+	}
 }
 
 /*

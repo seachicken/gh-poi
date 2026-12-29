@@ -1,0 +1,35 @@
+{
+  "data": {
+    "search": {
+      "issueCount": 1,
+      "edges": [
+        {
+          "node": {
+            "number": 1,
+            "url": "https://github.com/owner/repo/pull/1",
+            "state": "MERGED",
+            "isDraft": false,
+            "headRefName": "issue1",
+            "commits": {
+              "nodes": [
+                {
+                  "commit": {
+                    "oid": "a97e9630426df5d34ca9ee77ae1159bdfd5ff8f0"
+                  }
+                },
+                {
+                  "commit": {
+                    "oid": "3f1c0de5b7a94e26d8f0c1b2a3948576e0d1c2b3"
+                  }
+                }
+              ]
+            },
+            "author": {
+              "login": "owner"
+            }
+          }
+        }
+      ]
+    }
+  }
+}

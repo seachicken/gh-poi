@@ -11,6 +11,7 @@ type (
 	Branch struct {
 		Head              bool
 		Name              string
+		HeadOid           string
 		IsDefault         bool
 		IsMerged          bool
 		IsLocked          bool

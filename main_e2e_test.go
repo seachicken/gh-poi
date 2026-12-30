@@ -7,10 +7,13 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/exec"
+	"path/filepath"
 	"testing"
 
 	"github.com/fatih/color"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestE2E_DeletingBranchesWhenDryRunOptionIsFalse(t *testing.T) {
@@ -44,12 +47,28 @@ func TestE2E_LockAndUnlock(t *testing.T) {
 	assert.NotContains(t, unlockResults, expected)
 }
 
+func TestE2E_ReportsDeletionsWhenPruneFails(t *testing.T) {
+	onlyCI(t)
+
+	worktree := filepath.Join(t.TempDir(), "tuna-worktree")
+	require.NoError(t, exec.Command("git", "worktree", "add", "-B", "tuna", worktree, "origin/tuna").Run())
+
+	t.Setenv("GIT_CONFIG_COUNT", "1")
+	t.Setenv("GIT_CONFIG_KEY_0", "remote.origin.proxy")
+	t.Setenv("GIT_CONFIG_VALUE_0", "http://127.0.0.1:1")
+
+	var err error
+	output := captureOutput(func() { err = runMain(Merged, Quick, false, false) })
+	require.ErrorContains(t, err, "remote branch pruning failed")
+	assert.Regexp(t, `Deleted branches\n  tuna \(worktree: .*tuna-worktree\)`, output)
+}
+
 func onlyCI(t *testing.T) {
 	if os.Getenv("CI") == "" {
 		t.Skip("skipping test in local")
 	}
 
-	os.Chdir("ci-test")
+	t.Chdir("ci-test")
 }
 
 func captureOutput(f func()) string {

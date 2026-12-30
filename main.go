@@ -86,6 +86,13 @@ func (s ScanFlag) toModel() shared.ScanMode {
 }
 
 func main() {
+	if err := run(); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+}
+
+func run() error {
 	state := Merged
 	scan := Quick
 	var dryRun bool
@@ -121,7 +128,7 @@ func main() {
 	args := flag.Args()
 
 	if len(args) == 0 {
-		runMain(state, scan, dryRun, debug)
+		return runMain(state, scan, dryRun, debug)
 	} else {
 		subcmd, args := args[0], args[1:]
 		switch subcmd {
@@ -138,7 +145,7 @@ func main() {
 			if subcmd == "protect" {
 				fmt.Fprintln(os.Stderr, "warning: 'protect' is deprecated, please use 'lock' instead")
 			}
-			runLock(args, debug)
+			return runLock(args, debug)
 		case "unlock", "unprotect":
 			unlockCmd := flag.NewFlagSet("unlock", flag.ExitOnError)
 			unlockCmd.Usage = func() {
@@ -152,14 +159,14 @@ func main() {
 			if subcmd == "unprotect" {
 				fmt.Fprintln(os.Stderr, "warning: 'unprotect' is deprecated, please use 'unlock' instead")
 			}
-			runUnlock(args, debug)
+			return runUnlock(args, debug)
 		default:
-			fmt.Fprintf(os.Stderr, "unknown command %q for poi\n", subcmd)
+			return fmt.Errorf("unknown command %q for poi", subcmd)
 		}
 	}
 }
 
-func runMain(state StateFlag, scan ScanFlag, dryRun bool, debug bool) {
+func runMain(state StateFlag, scan ScanFlag, dryRun bool, debug bool) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
 
@@ -181,8 +188,9 @@ func runMain(state StateFlag, scan ScanFlag, dryRun bool, debug bool) {
 
 	remotes, err := cmd.GetPreferredRemotes(ctx, connection, scan.toModel())
 	if err != nil {
-		fmt.Fprintln(os.Stderr, err)
-		return
+		sp.Stop()
+		fmt.Fprintf(color.Output, "%s%s\n", red("✕"), fetchingMsg)
+		return err
 	}
 
 	branches, fetchingErr := cmd.GetBranches(ctx, remotes, connection, state.toModel(), scan.toModel(), dryRun)
@@ -193,11 +201,11 @@ func runMain(state StateFlag, scan ScanFlag, dryRun bool, debug bool) {
 		fmt.Fprintf(color.Output, "%s%s\n", green("✔"), fetchingMsg)
 	} else {
 		fmt.Fprintf(color.Output, "%s%s\n", red("✕"), fetchingMsg)
-		fmt.Fprintln(os.Stderr, fetchingErr)
-		return
+		return fetchingErr
 	}
 
 	deletingMsg := " Deleting branches..."
+	var cleanupErr error
 
 	if dryRun {
 		fmt.Fprintf(color.Output, "%s%s\n", hiBlack("-"), deletingMsg)
@@ -207,29 +215,18 @@ func runMain(state StateFlag, scan ScanFlag, dryRun bool, debug bool) {
 			sp.Restart()
 		}
 
-		var deletingErr error
-		branches, deletingErr = cmd.DeleteBranches(ctx, branches, connection)
-
-		if deletingErr == nil {
-			if _, err := connection.PruneRemoteBranches(ctx, remotes[0].Name); err != nil {
-				deletingErr = err
-			}
-		}
-		if deletingErr == nil {
-			if _, err := connection.PruneWorktrees(ctx); err != nil {
-				deletingErr = err
-			}
-		}
-
+		branches, cleanupErr = cmd.DeleteBranches(ctx, branches, connection)
 		sp.Stop()
 
-		if deletingErr == nil {
-			fmt.Fprintf(color.Output, "%s%s\n", green("✔"), deletingMsg)
-		} else {
+		if cleanupErr != nil {
 			fmt.Fprintf(color.Output, "%s%s\n", red("✕"), deletingMsg)
-			fmt.Fprintln(os.Stderr, deletingErr)
-			return
+			fmt.Fprintf(color.Output, "%s Pruning remote branches... (skipped)\n", hiBlack("-"))
+			fmt.Fprintf(color.Output, "%s Pruning worktrees... (skipped)\n", hiBlack("-"))
+			return cleanupErr
 		}
+		fmt.Fprintf(color.Output, "%s%s\n", green("✔"), deletingMsg)
+
+		cleanupErr = prune(ctx, connection, remotes[0].Name, sp, debug)
 	}
 
 	fmt.Println()
@@ -251,32 +248,55 @@ func runMain(state StateFlag, scan ScanFlag, dryRun bool, debug bool) {
 	fmt.Fprintf(color.Output, "%s\n", bold("Branches not deleted"))
 	printBranches(getBranches(branches, notDeletedStates))
 	fmt.Println()
+	return cleanupErr
 }
 
-func runLock(branchNames []string, debug bool) {
+func prune(ctx context.Context, connection *conn.Connection, remoteName string, sp *spinner.Spinner, debug bool) error {
+	remoteMsg := " Pruning remote branches..."
+	worktreeMsg := " Pruning worktrees..."
+	sp.Suffix = remoteMsg
+	if !debug {
+		sp.Restart()
+	}
+	_, err := connection.PruneRemoteBranches(ctx, remoteName)
+	sp.Stop()
+	if err != nil {
+		fmt.Fprintf(color.Output, "%s%s\n", red("✕"), remoteMsg)
+		fmt.Fprintf(color.Output, "%s%s (skipped)\n", hiBlack("-"), worktreeMsg)
+		return err
+	}
+	fmt.Fprintf(color.Output, "%s%s\n", green("✔"), remoteMsg)
+
+	sp.Suffix = worktreeMsg
+	if !debug {
+		sp.Restart()
+	}
+	_, err = connection.PruneWorktrees(ctx)
+	sp.Stop()
+	if err != nil {
+		fmt.Fprintf(color.Output, "%s%s\n", red("✕"), worktreeMsg)
+		return err
+	}
+	fmt.Fprintf(color.Output, "%s%s\n", green("✔"), worktreeMsg)
+	return nil
+}
+
+func runLock(branchNames []string, debug bool) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
 
 	connection := &conn.Connection{Debug: debug}
 
-	err := lock.LockBranches(ctx, branchNames, connection)
-	if err != nil {
-		fmt.Fprintln(os.Stderr, err)
-		return
-	}
+	return lock.LockBranches(ctx, branchNames, connection)
 }
 
-func runUnlock(branchNames []string, debug bool) {
+func runUnlock(branchNames []string, debug bool) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
 
 	connection := &conn.Connection{Debug: debug}
 
-	err := lock.UnlockBranches(ctx, branchNames, connection)
-	if err != nil {
-		fmt.Fprintln(os.Stderr, err)
-		return
-	}
+	return lock.UnlockBranches(ctx, branchNames, connection)
 }
 
 func printBranches(branches []shared.Branch) {

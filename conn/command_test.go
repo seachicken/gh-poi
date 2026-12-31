@@ -85,6 +85,20 @@ func Test_CreateRemoteWithPartialCloneFilter(t *testing.T) {
 	)
 }
 
+// https://github.com/seachicken/gh-poi/issues/186
+func Test_CreateRemoteIgnoresPushUrl(t *testing.T) {
+	assert.Equal(t,
+		[]shared.Remote{
+			{
+				Name:     "origin",
+				Hostname: "github.com",
+				RepoName: "org/repo",
+			},
+		},
+		parseRemotes("origin	git@github.com:org/repo.git (fetch)\norigin	you_should_not_push_on_this_repository (push)"),
+	)
+}
+
 // https://github.com/seachicken/gh-poi/issues/152
 func Test_CreateRemoteWithHttpsTrailingSlash(t *testing.T) {
 	assert.Equal(t,

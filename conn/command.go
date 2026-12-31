@@ -71,6 +71,11 @@ func parseRemotes(output string) []shared.Remote {
 		if len(splitConfig) < 3 {
 			return []shared.Remote{}
 		}
+		// `git remote -v` prints a fetch and a push line per remote. The push
+		// URL may be a dummy value, so only the fetch line is used.
+		if splitConfig[2] == "(push)" {
+			continue
+		}
 
 		ref := splitConfig[1]
 		if !hasSchemePattern.MatchString(ref) {

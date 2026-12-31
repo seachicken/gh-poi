@@ -17,6 +17,7 @@ type (
 		IsLocked          bool
 		HasTrackedChanges bool
 		HasUntrackedFiles bool
+		HasIgnoredFiles   bool
 		Commits           []string
 		PullRequests      []PullRequest
 		State             BranchState
@@ -49,4 +50,8 @@ func (b Branch) MatchesPreviousPRHead(pr PullRequest) bool {
 
 func (uc *UncommittedChange) IsUntracked() bool {
 	return uc.Y == "?"
+}
+
+func (uc *UncommittedChange) IsIgnored() bool {
+	return uc.Y == "!"
 }

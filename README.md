@@ -35,6 +35,16 @@ gh extension install seachicken/gh-poi
 
 <img alt="demo" src="https://user-images.githubusercontent.com/5178598/140624593-bf38ded3-388b-4a4b-a5c0-4053f8de51ad.gif" />
 
+### Worktrees with ignored files
+
+`gh poi` keeps a linked worktree that has ignored files, such as `.env`, because they can't be recovered. Common dependencies, build output, and caches, such as `node_modules` and `target`, don't count.
+
+To let `gh poi` delete other ignored files, list their names in one setting, separated by spaces. A name can be a pattern, but not a path. Use `"*"` to delete them all.
+
+```
+git config --global gh-poi.disposable "vendor *.log"
+```
+
 ## FAQ
 
 ### How does `gh poi` compare with other branch cleanup tools?

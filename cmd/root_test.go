@@ -1092,6 +1092,44 @@ func Test_GetBranchesWhenMergedPRIsLinkedWorktree(t *testing.T) {
 			assert.Equal(t, shared.NotDeletable, actual[1].State)
 		})
 
+		ignoredFiles := []struct {
+			name       string
+			output     string
+			disposable string
+			expected   shared.BranchState
+		}{
+			{"not deletable with ignored files", "!! .env", "empty", shared.NotDeletable},
+			{"not deletable with ignored files and build output", "!! node_modules/\n!! .env", "empty", shared.NotDeletable},
+			{"not deletable with ignored files in a build directory", "!! build/.env", "empty", shared.NotDeletable},
+			{"not deletable with ignored files that are not configured as disposable", "!! vendor/\n!! .env", "disposable", shared.NotDeletable},
+			{"deletable with build output", "!! node_modules/\n!! \"my app/target/\"\n!! lib/main.pyc", "empty", shared.Deletable},
+			{"deletable with ignored files that are configured as disposable", "!! vendor/\n!! server.log", "disposable", shared.Deletable},
+		}
+		for _, tt := range ignoredFiles {
+			t.Run(tt.name, func(t *testing.T) {
+				ctrl := gomock.NewController(t)
+				defer ctrl.Finish()
+				s := conn.Setup(ctrl).
+					GetUncommittedChanges([]conn.UncommittedChangeStub{
+						{Path: "/home/runner/work/gh-poi/gh-poi/conn/fixtures/repo_worktree_linkedIssue1", Output: tt.output},
+					}, nil, nil).
+					GetConfig([]conn.ConfigStub{
+						{Key: "gh-poi.disposable", Filename: tt.disposable},
+					}, nil, nil)
+				setupDefault(s)
+				remotes, _ := GetPreferredRemotes(context.Background(), s.Conn, scan)
+
+				actual, _ := GetBranches(context.Background(), remotes, s.Conn, shared.Merged, scan, false)
+
+				assert.Equal(t, 2, len(actual))
+				assert.Equal(t, "linkedIssue1", actual[0].Name)
+				assert.Equal(t, tt.expected, actual[0].State)
+				assert.False(t, actual[0].HasTrackedChanges)
+				assert.Equal(t, "main", actual[1].Name)
+				assert.Equal(t, shared.NotDeletable, actual[1].State)
+			})
+		}
+
 		t.Run("not deletable with locked worktree", func(t *testing.T) {
 			ctrl := gomock.NewController(t)
 			defer ctrl.Finish()

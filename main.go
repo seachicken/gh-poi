@@ -99,7 +99,7 @@ func run() error {
 	var debug bool
 	flag.Var(&state, "state", "Specify the PR state to delete by {closed|merged}")
 	flag.Var(&scan, "scan", "Specify the scan mode by {quick|deep}")
-	flag.BoolVar(&dryRun, "dry-run", false, "Show branches to delete without actually deleting it")
+	flag.BoolVar(&dryRun, "dry-run", false, "Show branches to delete without actually deleting them (fetches the remote default branch reference if missing)")
 	flag.BoolVar(&debug, "debug", false, "Enable debug logs")
 	flag.Usage = func() {
 		fmt.Fprintf(color.Output, "%s\n\n", "Delete the merged local branches.")

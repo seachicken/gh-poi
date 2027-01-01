@@ -214,8 +214,9 @@ func runMain(state StateFlag, scan ScanFlag, dryRun bool, debug bool) error {
 		}
 
 		branches, cleanupErr = cmd.DeleteBranches(ctx, branches, connection)
+		// Pruning may prompt for an SSH passphrase, so leave the terminal to git.
+		sp.Stop()
 		if cleanupErr != nil {
-			sp.Stop()
 			fmt.Fprintf(color.Output, "%s%s\n", red("✕"), deletingMsg)
 			return cleanupErr
 		}
@@ -227,7 +228,6 @@ func runMain(state StateFlag, scan ScanFlag, dryRun bool, debug bool) error {
 			cleanupErr = errors.Join(cleanupErr, fmt.Errorf("worktree pruning failed: %w", err))
 		}
 
-		sp.Stop()
 		fmt.Fprintf(color.Output, "%s%s\n", green("✔"), deletingMsg)
 	}
 

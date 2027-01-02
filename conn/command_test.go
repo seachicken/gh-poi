@@ -1,6 +1,7 @@
 package conn
 
 import (
+	"errors"
 	"testing"
 
 	"github.com/seachicken/gh-poi/shared"
@@ -241,4 +242,54 @@ func Test_ParseWorktreesWithPrunable(t *testing.T) {
 		},
 		parseWorktrees(stub),
 	)
+}
+
+func Test_FormatCommandErrorWithStderr(t *testing.T) {
+	baseErr := errors.New("exit status 128")
+	err := formatCommandError(
+		"git",
+		[]string{"remote", "-v"},
+		"fatal: not a git repository (or any of the parent directories): .git\n",
+		baseErr,
+	)
+	assert.Equal(t,
+		"failed to run external command: git, args: [remote -v]\nfatal: not a git repository (or any of the parent directories): .git\nexit status 128",
+		err.Error(),
+	)
+	assert.ErrorIs(t, err, baseErr)
+}
+
+func Test_FormatCommandErrorWithMultilineStderr(t *testing.T) {
+	baseErr := errors.New("exit status 128")
+	err := formatCommandError(
+		"git",
+		[]string{"remote", "prune", "origin"},
+		"\r\nfatal: 'origin' does not appear to be a git repository\nfatal: Could not read from remote repository.\r\n",
+		baseErr,
+	)
+	assert.Equal(t,
+		"failed to run external command: git, args: [remote prune origin]\nfatal: 'origin' does not appear to be a git repository\nfatal: Could not read from remote repository.\nexit status 128",
+		err.Error(),
+	)
+	assert.ErrorIs(t, err, baseErr)
+}
+
+func Test_FormatCommandErrorWithoutStderr(t *testing.T) {
+	baseErr := errors.New("exit status 128")
+	err := formatCommandError("git", []string{"remote", "-v"}, "", baseErr)
+	assert.Equal(t,
+		"failed to run external command: git, args: [remote -v]\n exit status 128",
+		err.Error(),
+	)
+	assert.ErrorIs(t, err, baseErr)
+}
+
+func Test_FormatCommandErrorWithWhitespaceStderr(t *testing.T) {
+	baseErr := errors.New("exit status 1")
+	err := formatCommandError("git", []string{"status"}, "  \r\n\t ", baseErr)
+	assert.Equal(t,
+		"failed to run external command: git, args: [status]\n exit status 1",
+		err.Error(),
+	)
+	assert.ErrorIs(t, err, baseErr)
 }

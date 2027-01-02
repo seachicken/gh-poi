@@ -5,10 +5,12 @@ package conn
 import (
 	"context"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 // $ git log --all --graph --pretty=oneline
@@ -119,6 +121,37 @@ func TestContract_RepoWorkspace(t *testing.T) {
 			actual,
 		)
 	})
+}
+
+func TestContract_OutsideGitRepo(t *testing.T) {
+	unsetEnvForTest(t, "GIT_DIR")
+	unsetEnvForTest(t, "GIT_WORK_TREE")
+	t.Setenv("LC_ALL", "C")
+
+	dir := t.TempDir()
+	t.Setenv("GIT_CEILING_DIRECTORIES", filepath.Dir(dir))
+	t.Chdir(dir)
+
+	conn := &Connection{}
+	_, err := conn.GetRemoteNames(context.Background())
+
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "failed to run external command: git, args: [remote -v]")
+	assert.Contains(t, err.Error(), "not a git repository")
+	var exitErr *exec.ExitError
+	assert.ErrorAs(t, err, &exitErr)
+	assert.Equal(t, 128, exitErr.ExitCode())
+}
+
+func unsetEnvForTest(t *testing.T, key string) {
+	t.Helper()
+	val, ok := os.LookupEnv(key)
+	require.NoError(t, os.Unsetenv(key))
+	if ok {
+		t.Cleanup(func() {
+			os.Setenv(key, val)
+		})
+	}
 }
 
 func setGitDir(repoName string, t *testing.T) {

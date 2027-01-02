@@ -404,8 +404,10 @@ func (conn *Connection) run(ctx context.Context, name string, args []string, mas
 	}
 
 	var stdout bytes.Buffer
+	var stderr bytes.Buffer
 	cmd := exec.CommandContext(ctx, cmdPath, args...)
 	cmd.Stdout = &stdout
+	cmd.Stderr = &stderr
 	if name == "gh" {
 		cmd.Env = append(os.Environ(), "CLICOLOR_FORCE=0")
 	}
@@ -414,7 +416,7 @@ func (conn *Connection) run(ctx context.Context, name string, args []string, mas
 	err = cmd.Run()
 	duration := time.Since(start).Milliseconds()
 	if err != nil {
-		err = fmt.Errorf("failed to run external command: %s, args: %v\n %w", name, args, err)
+		err = formatCommandError(name, args, stderr.String(), err)
 		return "", err
 	}
 
@@ -428,6 +430,13 @@ func (conn *Connection) run(ctx context.Context, name string, args []string, mas
 	}
 
 	return stdout.String(), err
+}
+
+func formatCommandError(name string, args []string, stderr string, err error) error {
+	if stderr = strings.TrimSpace(stderr); stderr != "" {
+		return fmt.Errorf("failed to run external command: %s, args: %v\n%s\n%w", name, args, stderr, err)
+	}
+	return fmt.Errorf("failed to run external command: %s, args: %v\n %w", name, args, err)
 }
 
 func splitLines(text string) []string {
